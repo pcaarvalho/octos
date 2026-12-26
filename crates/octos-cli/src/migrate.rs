@@ -51,6 +51,8 @@ const PROVIDER_URLS: &[(&str, &str)] = &[
     ("nodecode", "https://api.nodecode.ai/v1"),
     ("hopscotch", "https://api.hopscotchlabs.ai/v1"),
     ("martllm", "https://api.martllm.com/v1"),
+    ("trustedrouter", "https://api.trustedrouter.com/v1"),
+    ("scrokroad", "https://api.scrokroad.com/v1"),
     ("r9s", "https://api.r9s.ai/v1"),
 ];
 
@@ -1842,7 +1844,10 @@ mod tests {
         write(
             &v2.path().join("config.json"),
             &json!({"provider": "hopscotch", "model": "z-ai/glm-5.3",
-                "fallback_models": [{"provider":"martllm", "model":"z-ai/glm-5.3"}]})
+                "fallback_models": [
+                    {"provider":"martllm", "model":"z-ai/glm-5.3"},
+                    {"provider":"trustedrouter", "model":"deepseek/deepseek-v4-flash"},
+                    {"provider":"scrokroad", "model":"deepseek-v4.1-flash-uncensored"}]})
             .to_string(),
         );
         let ts = "2026-12-01T00:00:00Z";
@@ -1884,6 +1889,10 @@ mod tests {
         assert_eq!(route.config.base_url, "https://api.hopscotchlabs.ai/v1");
         let backup = store.get_llm_route("v2-config-1").unwrap().unwrap();
         assert_eq!(backup.config.base_url, "https://api.martllm.com/v1");
+        let backup = store.get_llm_route("v2-config-2").unwrap().unwrap();
+        assert_eq!(backup.config.base_url, "https://api.trustedrouter.com/v1");
+        let backup = store.get_llm_route("v2-config-3").unwrap().unwrap();
+        assert_eq!(backup.config.base_url, "https://api.scrokroad.com/v1");
 
         let msgs = store
             .list_messages_after("v2-config-sessions_rb", 0)
