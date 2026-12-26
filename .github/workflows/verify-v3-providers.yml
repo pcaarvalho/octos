@@ -1,0 +1,37 @@
+name: Verify v3 providers (fork only)
+
+on:
+  push:
+    branches: [verify/v3-providers]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: "1.97.1"
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked
+      - name: Tests of the two crates that read the changed files
+        run: cargo test -p octos-cli -p octos-llm --locked 2>&1 | grep -E '^test result|FAILED|panicked|rollback_lines' ; exit ${PIPESTATUS[0]}
+      - name: The migration test without the two urls
+        run: |
+          sed -i '/^    ("trustedrouter", /d; /^    ("scrokroad", /d' crates/octos-cli/src/migrate.rs
+          git diff --stat
+          cargo test -p octos-cli --locked migrates_v2_rollback_lines > before.log 2>&1 && exit 1
+          grep -E 'panicked|known provider|^test result' before.log | cut -c1-300
