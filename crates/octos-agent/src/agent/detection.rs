@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use octos_core::ToolCall;
-use octos_llm::{ChatResponse, StopReason};
+use octos_llm::{ChatResponse, LlmCallPolicy, StopReason};
 use regex::Regex;
 
 use super::Agent;
@@ -57,6 +57,11 @@ impl Agent {
     ///   non-streaming-fallback ladder still gets its chance to recover the
     ///   real content — only when that ladder is disabled or exhausted does
     ///   the placeholder reach the user (instead of the old blank bubble).
+    ///
+    /// An empty reply cut off at the output limit is not retried here: the same
+    /// request spends the same budget again. The agent loop asks again with a
+    /// prompt that says what happened (#2174). A FailFast (voice) call has no
+    /// time for that and keeps failing at once.
     pub(super) fn is_retriable_response(response: &ChatResponse) -> bool {
         // Reasoning is not a deliverable. Treat reasoning-only and whitespace
         // responses like other empty results so the bounded recovery ladder
@@ -66,6 +71,12 @@ impl Agent {
             .as_ref()
             .is_none_or(|c| c.trim().is_empty())
             && response.tool_calls.is_empty();
+        if is_empty
+            && response.stop_reason == StopReason::MaxTokens
+            && octos_llm::current_llm_call_policy() != LlmCallPolicy::FailFast
+        {
+            return false;
+        }
         let is_abnormal_tool_use =
             response.stop_reason == StopReason::ToolUse && response.tool_calls.is_empty();
         let is_filtered = response.stop_reason == StopReason::ContentFiltered;
